@@ -1,0 +1,137 @@
+// Prisma Schema for Pijat.In (MySQL Database)
+// Documentation: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String         @id @default(uuid())
+  name          String
+  email         String         @unique
+  password      String
+  phone         String?
+  nik           String?
+  gender        String?
+  avatarUrl     String?        @db.Text
+  role          String         @default("CUSTOMER") // "CUSTOMER", "TERAPIS", "ADMIN"
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  addresses     Address[]
+  orders        Order[]
+  notifications Notification[]
+
+  @@map("users")
+}
+
+model Address {
+  id        String   @id @default(uuid())
+  userId    String
+  label     String   // e.g. "Alamat (Utama)", "Kantor"
+  isPrimary Boolean  @default(false)
+  provinsi  String
+  kabupaten String
+  kecamatan String
+  detail    String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("addresses")
+}
+
+model Service {
+  id          String      @id @default(uuid())
+  title       String
+  desc        String      @db.Text
+  fullDesc    String      @db.Text
+  price       Int
+  duration    String      // e.g. "60menit", "90menit"
+  imgUrl      String      @db.Text
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  orderItems  OrderItem[]
+
+  @@map("services")
+}
+
+model Order {
+  id              String      @id // e.g. "P313245"
+  userId          String?
+  therapistName   String      @default("Terapis Mita")
+  therapistGender String?     // "Laki-Laki" | "Perempuan"
+  status          String      @default("Diproses") // "Menunggu", "Diproses", "Selesai", "Dibatalkan"
+  totalAmount     Int
+  paymentMethod   String      // "BCA Virtual Account", "QRIS", "Tunai"
+  paymentStatus   String      @default("LUNAS")
+  scheduledDate   String
+  scheduledTime   String?
+  addressDetail   String      @db.Text
+  notes           String?     @db.Text
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  user            User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  items           OrderItem[]
+
+  @@index([userId])
+  @@map("orders")
+}
+
+model OrderItem {
+  id              String   @id @default(uuid())
+  orderId         String
+  serviceId       String?
+  title           String
+  therapistGender String?
+  duration        String
+  price           Int
+  quantity        Int      @default(1)
+  imgUrl          String?  @db.Text
+  createdAt       DateTime @default(now())
+
+  order           Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  service         Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([serviceId])
+  @@map("order_items")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String?
+  title     String
+  message   String   @db.Text
+  orderId   String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("notifications")
+}
+
+model OtpVerification {
+  id        String   @id @default(uuid())
+  email     String
+  otp       String
+  attempts  Int      @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([email])
+  @@map("otp_verifications")
+}
+
