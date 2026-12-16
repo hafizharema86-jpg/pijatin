@@ -17,6 +17,9 @@ import {
   Building,
   Wallet,
   CreditCard,
+  Minus,
+  Plus,
+  Pencil,
 } from "lucide-react";
 import IPhoneStatusBar from "@/components/IPhoneStatusBar";
 import { useCart, CartItem } from "@/context/CartContext";
@@ -177,7 +180,7 @@ function PembayaranContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, addresses } = useAuth();
-  const { cartItems, orders, createOrder, clearCart, updateOrderPayment } = useCart();
+  const { cartItems, orders, createOrder, clearCart, updateOrderPayment, updateQuantity } = useCart();
 
   // State: "checkout" (Pilih Layanan & Metode Bank) -> "nota" (Selesai CO, Tampilkan Rekening & Bukti Transfer)
   const [currentStep, setCurrentStep] = useState<"checkout" | "nota">("checkout");
@@ -194,6 +197,23 @@ function PembayaranContent() {
 
   // Snapshot item yang di-checkout agar tidak hilang saat cart dibersihkan
   const [checkoutSnapshot, setCheckoutSnapshot] = useState<CartItem[] | null>(null);
+  // Override qty lokal jika sedang di mode demo/preview tanpa item di cart
+  const [qtyOverrides, setQtyOverrides] = useState<Record<string, number>>({});
+
+  const handleAdjustItemQty = (item: CartItem, delta: number) => {
+    const nextQty = item.quantity + delta;
+    if (nextQty < 1) return;
+    const inCart = cartItems.some((c) => c.id === item.id);
+    if (inCart && !checkoutSnapshot) {
+      updateQuantity(item.id, delta);
+    } else if (checkoutSnapshot) {
+      setCheckoutSnapshot((prev) =>
+        prev ? prev.map((c) => (c.id === item.id ? { ...c, quantity: nextQty } : c)) : prev
+      );
+    } else {
+      setQtyOverrides((prev) => ({ ...prev, [item.id]: nextQty }));
+    }
+  };
 
   // Read initial step and orderId from query param if available
   useEffect(() => {
@@ -234,7 +254,7 @@ function PembayaranContent() {
   // 3. Dari cartItems yang sedang selected
   // 4. Dari seluruh cartItems
   // 5. Fallback demo items hanya jika cart & order benar-benar kosong
-  const activeItems: CartItem[] = matchedOrder && matchedOrder.items && matchedOrder.items.length > 0
+  const rawActiveItems: CartItem[] = matchedOrder && matchedOrder.items && matchedOrder.items.length > 0
     ? matchedOrder.items.map((oi, idx) => ({
         id: `order-item-${idx}`,
         serviceId: oi.serviceId || String(idx + 1),
@@ -295,24 +315,11 @@ function PembayaranContent() {
           date: "12-10-2025",
           time: "09.00 - Selesai",
         },
-        {
-          id: "demo-3",
-          serviceId: "3",
-          title: "Thai Massage",
-          therapistGender: "Laki-Laki" as const,
-          duration: "120 menit",
-          durationMinutes: 120,
-          addons: ["Totok Wajah"],
-          addonsDurationMinutes: 30,
-          price: 280000,
-          formattedPrice: "Rp280.000",
-          quantity: 1,
-          imageUrl: "https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=600&q=80",
-          selected: true,
-          date: "12-10-2025",
-          time: "09.00 - Selesai",
-        },
       ];
+
+  const activeItems: CartItem[] = rawActiveItems.map((item) =>
+    qtyOverrides[item.id] !== undefined ? { ...item, quantity: qtyOverrides[item.id] } : item
+  );
 
   const scheduleDate = matchedOrder?.date || activeItems[0]?.date || "12-10-2025";
   const scheduleTime = matchedOrder?.time || activeItems[0]?.time || "09.00 - Selesai";
@@ -416,7 +423,7 @@ function PembayaranContent() {
       date: scheduleDate,
       time: scheduleTime,
       orderId: displayOrderId,
-      status: isCash ? "Diproses" : "Menunggu Verifikasi",
+      status: isCash ? "Menunggu" : "Menunggu Verifikasi",
       paymentStatus: isCash ? "Bayar di Tempat" : "Belum Lunas",
     });
 
@@ -462,7 +469,7 @@ function PembayaranContent() {
       // 2. Simpan atau perbarui pesanan di Context/LocalStorage:
       // Setelah upload bukti transfer dikirim, pembayaran diverifikasi otomatis -> Status berubah jadi Lunas / Diproses (Dijadwalkan)
       const isCash = currentBank.type === "Cash";
-      const finalOrderStatus: "Diproses" = "Diproses";
+      const finalOrderStatus: "Menunggu" = "Menunggu";
       const finalPaymentStatus = isCash ? "Bayar di Tempat" : "Lunas";
 
       if (matchedOrder) {
@@ -642,22 +649,75 @@ function PembayaranContent() {
               {/* CARD 2: Layanan */}
               <div className="bg-white rounded-2xl p-4 shadow-xs border border-neutral-100/80">
                 <span className="text-xs font-bold text-neutral-900 block mb-2.5">Layanan</span>
-                <div className="divide-y divide-neutral-100">
+                <div className="divide-y divide-neutral-200/70">
                   {activeItems.map((item) => (
-                    <div key={item.id} className="py-2.5 first:pt-0 last:pb-0">
-                      <div className="flex justify-between items-start">
-                        <span className="text-[11px] font-bold text-neutral-900">
+                    <div key={item.id} className="py-3 first:pt-0 last:pb-0 space-y-2">
+                      {/* Baris Nama Layanan & Durasi */}
+                      <div className="flex justify-between items-start gap-2">
+                        <span className="text-[11px] font-medium text-neutral-900 leading-snug">
                           {item.title} - {item.duration || "60 Menit"}
                         </span>
-                        <span className="text-[10px] font-bold text-[#086358]">
-                          Rp {(item.price * item.quantity).toLocaleString("id-ID")}
+                        <span className="text-[10px] text-neutral-500 shrink-0">
+                          {item.durationMinutes ? `${item.durationMinutes} menit` : item.duration || "60 menit"}
                         </span>
                       </div>
+
+                      {/* Baris Layanan Tambahan (Add-ons) & Durasi Tambahan */}
                       {item.addons && item.addons.length > 0 && (
-                        <p className="text-[10px] text-neutral-500 mt-0.5">
-                          Tambahan: {item.addons.join(", ")}
-                        </p>
+                        <div className="flex justify-between items-center gap-2 text-[10px] text-neutral-600">
+                          <div className="leading-relaxed">
+                            {item.addons.map((addon, idx) => (
+                              <div key={idx}>
+                                {addon}{idx < (item.addons?.length || 0) - 1 ? "," : ""}
+                              </div>
+                            ))}
+                          </div>
+                          {item.addonsDurationMinutes ? (
+                            <span className="text-[10px] text-neutral-500 shrink-0">
+                              {item.addonsDurationMinutes} menit
+                            </span>
+                          ) : null}
+                        </div>
                       )}
+
+                      {/* Baris Aksi: Tombol Ubah & Kontrol Qty (-) qty (+) */}
+                      <div className="flex items-center justify-between pt-1">
+                        <button
+                          type="button"
+                          onClick={() => router.push("/keranjang")}
+                          className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full border border-neutral-600 text-[10px] font-medium text-neutral-800 hover:bg-neutral-50 active:scale-95 transition-all cursor-pointer"
+                        >
+                          <Pencil className="w-2.5 h-2.5 stroke-[2]" />
+                          <span>Ubah</span>
+                        </button>
+
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => handleAdjustItemQty(item, -1)}
+                            disabled={item.quantity <= 1}
+                            aria-label="Kurangi jumlah"
+                            className={`w-5 h-5 rounded-full border flex items-center justify-center transition-all ${
+                              item.quantity <= 1
+                                ? "border-neutral-300 text-neutral-300 cursor-not-allowed"
+                                : "border-neutral-800 text-neutral-800 hover:bg-neutral-100 active:scale-90 cursor-pointer"
+                            }`}
+                          >
+                            <Minus className="w-3 h-3 stroke-[2.2]" />
+                          </button>
+                          <span className="text-[11px] font-semibold text-neutral-900 min-w-[14px] text-center">
+                            {item.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleAdjustItemQty(item, 1)}
+                            aria-label="Tambah jumlah"
+                            className="w-5 h-5 rounded-full border border-neutral-800 text-neutral-800 flex items-center justify-center hover:bg-neutral-100 active:scale-90 transition-all cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3 stroke-[2.2]" />
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -673,7 +733,7 @@ function PembayaranContent() {
                       <div className="flex items-center gap-3">
                         <span className="text-[10px] text-neutral-400 font-medium">x{item.quantity}</span>
                         <span className="font-semibold text-[10.5px] text-neutral-800 min-w-[75px] text-right">
-                          Rp. {item.price.toLocaleString("id-ID")}
+                          Rp. {(item.price * item.quantity).toLocaleString("id-ID")}
                         </span>
                       </div>
                     </div>
@@ -740,21 +800,22 @@ function PembayaranContent() {
               </div>
             </div>
 
-            {/* Bottom Floating Bar: Konfirmasi Checkout */}
-            <div className="absolute bottom-0 inset-x-0 bg-white border-t border-neutral-100 px-4 py-3 flex items-center justify-between z-20 shadow-[0_-4px_16px_rgba(0,0,0,0.05)]">
-              <div>
-                <span className="text-[10px] text-neutral-400 block">Total Pembayaran</span>
-                <span className="text-xs font-bold text-neutral-900">
-                  Rp. {grandTotal.toLocaleString("id-ID")}
-                </span>
-              </div>
+            {/* Bottom Floating Bar: Batal & Selanjutnya */}
+            <div className="absolute bottom-0 inset-x-0 bg-white border-t border-neutral-100 px-6 py-3.5 flex items-center justify-center gap-3 z-20 shadow-[0_-4px_16px_rgba(0,0,0,0.04)]">
+              <button
+                type="button"
+                onClick={() => router.back()}
+                className="flex-1 py-2.5 bg-white border border-[#086358] hover:bg-teal-50 active:scale-95 text-[#086358] text-xs font-semibold rounded-full transition-all cursor-pointer"
+              >
+                Batal
+              </button>
 
               <button
                 type="button"
                 onClick={handleSelesaiCheckout}
-                className="px-5 py-2.5 bg-[#086358] hover:bg-[#064e45] active:scale-95 text-white text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer"
+                className="flex-1 py-2.5 bg-[#086358] hover:bg-[#064e45] active:scale-95 text-white text-xs font-semibold rounded-full transition-all shadow-sm cursor-pointer"
               >
-                Bayar Sekarang
+                Selanjutnya
               </button>
             </div>
           </>

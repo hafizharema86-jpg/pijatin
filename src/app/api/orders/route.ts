@@ -23,6 +23,7 @@ export async function GET() {
 
     const data = orders.map((o: any) => ({
       id: o.id,
+      customerName: o.customerName || "Customer",
       title: itemsByOrder[o.id]?.[0]?.title || "Full Body Massage",
       therapist: o.therapistName || "Terapis Mita",
       therapistGender: o.therapistGender || "Perempuan",
@@ -145,6 +146,52 @@ export async function POST(req: Request) {
     console.error("POST /api/orders error:", error);
     return NextResponse.json(
       { success: false, message: error.message || "Gagal membuat pesanan" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(req: Request) {
+  try {
+    await ensureTables();
+    const body = await req.json();
+    const { id, status, therapistName } = body;
+
+    if (!id) {
+      return NextResponse.json(
+        { success: false, message: "Order ID wajib diisi" },
+        { status: 400 }
+      );
+    }
+
+    const updates: string[] = [];
+    const values: any[] = [];
+
+    if (status) {
+      updates.push("status = ?");
+      values.push(status);
+    }
+    if (therapistName) {
+      updates.push("therapistName = ?");
+      values.push(therapistName);
+    }
+
+    if (updates.length > 0) {
+      values.push(id);
+      await pool.query(
+        `UPDATE orders SET ${updates.join(", ")} WHERE id = ?`,
+        values
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: "Status pesanan berhasil diperbarui",
+    });
+  } catch (error: any) {
+    console.error("PATCH /api/orders error:", error);
+    return NextResponse.json(
+      { success: false, message: error.message || "Gagal memperbarui pesanan" },
       { status: 500 }
     );
   }

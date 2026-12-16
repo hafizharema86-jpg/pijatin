@@ -8,6 +8,7 @@ import InAppMapCard from "@/components/InAppMapCard";
 import { useCart, OrderItem } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { markOrderTaken, mapOrderToTherapistCards, getCurrentTherapistGender } from "@/lib/therapistOrderStore";
+import { ensureChatThreadForOrder } from "@/lib/therapistChatStore";
 
 function AmbilPesananContent() {
   const router = useRouter();
@@ -96,6 +97,29 @@ function AmbilPesananContent() {
 
     // Tandai pesanan diambil oleh terapis ini (per-slot jika multi-terapis)
     markOrderTaken(orderId, therapistName, itemId, totalSlots);
+
+    // Otomatis buat thread chat & pesan sapaan terapis untuk pesanan ini
+    // Jika multi-terapis (totalSlots > 1), pisahkan chat per slot itemId
+    const chatId = totalSlots > 1 ? `${orderId}__${itemId}` : orderId;
+    ensureChatThreadForOrder({
+      orderId: chatId,
+      customerName: orderDetail.customerName,
+      therapistName,
+      peopleCount: 1,
+      date: orderDetail.executionDate,
+      status: "Dijadwalkan",
+    });
+
+    // Sinkronkan status & nama terapis ke database via API
+    fetch("/api/orders", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: orderId,
+        status: "Diproses",
+        therapistName,
+      }),
+    }).catch(() => {});
 
     // Ambil metadata terkini setelah diambil untuk mengetahui status Slot 1 & Slot 2
     let therapistMeta: any = null;

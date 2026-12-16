@@ -5,7 +5,8 @@ import { useRouter, useParams } from "next/navigation";
 import { ChevronLeft, Paperclip, Camera, Send, Smile, Mic } from "lucide-react";
 import IPhoneStatusBar from "@/components/IPhoneStatusBar";
 import { useAuth } from "@/context/AuthContext";
-import { markChatAsRead } from "@/lib/therapistChatStore";
+import { markChatAsRead, getTherapistChats } from "@/lib/therapistChatStore";
+import { getTherapistOrdersMeta } from "@/lib/therapistOrderStore";
 
 function ChatCustomerDetailContent() {
   const router = useRouter();
@@ -21,43 +22,75 @@ function ChatCustomerDetailContent() {
   }, [chatId]);
 
   const therapistName = user?.name ? user.name.split(" ")[0] : "Antares";
+  const currentThread = getTherapistChats().find((c) => c.id === chatId);
+  const customerDisplayName = currentThread?.name || "Matt Shadow";
+  const baseOrderId = chatId.split("__")[0];
+  const orderMeta = typeof window !== "undefined" ? getTherapistOrdersMeta()[baseOrderId] : undefined;
+  const isChatClosed = orderMeta?.status === "Selesai" || orderMeta?.status === "Dibatalkan";
+  const storageKey = `pijatin_chat_messages_${chatId}`;
 
-  // Data default riwayat chat sesuai mockup foto sebelah kanan
-  const [messages, setMessages] = useState([
-    {
-      id: "msg-1",
-      sender: "customer",
-      senderName: "Matt Shadow",
-      role: "Customer",
-      text: "Permisi kak konfirmasi untuk jam 15.00 jangan lupa pemesanan saya jika suda samapi lokasi kabrin ya kak..",
-    },
-    {
-      id: "msg-2",
-      sender: "terapis",
-      senderName: `Terapis (${therapistName})`,
-      role: "Terapis",
-      text: "siap kak, terimakasih sudah mengkonfirmasi saya datang tepat waktu pastinya :)",
-    },
-  ]);
+  // Data default riwayat chat
+  const [messages, setMessages] = useState<Array<{
+    id: string;
+    sender: string;
+    senderName: string;
+    role: string;
+    text: string;
+  }>>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem(storageKey);
+        if (saved) return JSON.parse(saved);
+      } catch {
+        // ignore
+      }
+    }
+    return [
+      {
+        id: "msg-1",
+        sender: "customer",
+        senderName: customerDisplayName,
+        role: "Customer",
+        text: currentThread && !chatId.startsWith("chat-")
+          ? `Halo kak, saya ${customerDisplayName} untuk pesanan #${chatId}. Mohon konfirmasinya ya.`
+          : "Permisi kak konfirmasi untuk jam 15.00 jangan lupa pemesanan saya jika suda samapi lokasi kabrin ya kak..",
+      },
+      {
+        id: "msg-2",
+        sender: "terapis",
+        senderName: `Terapis (${therapistName})`,
+        role: "Terapis",
+        text: "siap kak, terimakasih sudah mengkonfirmasi saya datang tepat waktu pastinya :)",
+      },
+    ];
+  });
 
   const [inputText, setInputText] = useState("Perimisi mimi mautanayak2......|");
   const [showKeyboard, setShowKeyboard] = useState(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const handleSend = () => {
+    if (isChatClosed) return;
     const textToSend = inputText.replace("|", "").trim();
     if (!textToSend) return;
 
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `msg-${Date.now()}`,
-        sender: "terapis",
-        senderName: `Terapis (${therapistName})`,
-        role: "Terapis",
-        text: textToSend,
-      },
-    ]);
+    const newMsg = {
+      id: `msg-${Date.now()}`,
+      sender: "terapis",
+      senderName: `Terapis (${therapistName})`,
+      role: "Terapis",
+      text: textToSend,
+    };
+
+    setMessages((prev: any[]) => {
+      const updated = [...prev, newMsg];
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(updated));
+      } catch {
+        // ignore
+      }
+      return updated;
+    });
     setInputText("");
   };
 

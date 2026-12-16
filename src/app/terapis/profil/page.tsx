@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect, Suspense } from "react";
 import { useRouter } from "next/navigation";
 import { 
   ChevronLeft, 
+  ChevronDown,
   CreditCard, 
   Lock, 
   Mail, 
@@ -26,7 +27,8 @@ import {
   ArrowUpRight,
   Info,
   CheckCircle2,
-  X
+  X,
+  Search
 } from "lucide-react";
 import IPhoneStatusBar from "@/components/IPhoneStatusBar";
 import { useAuth } from "@/context/AuthContext";
@@ -39,7 +41,7 @@ import {
   TherapistWallet 
 } from "@/lib/therapistWalletStore";
 
-type ActiveView = "main" | "profile-detail" | "informasi-lainnya" | "dompet" | "bantuan";
+type ActiveView = "main" | "profile-detail" | "informasi-lainnya" | "dompet" | "penarikan" | "bantuan";
 
 function ProfilTerapisContent() {
   const router = useRouter();
@@ -69,11 +71,18 @@ function ProfilTerapisContent() {
     totalEarnings: 0,
     transactions: [],
   });
+  const [walletTab, setWalletTab] = useState<"income" | "withdraw">("income");
+  const [bankSearch, setBankSearch] = useState("");
+  const [addBankStep, setAddBankStep] = useState<"list" | "input" | "saved">("list");
 
   // Data Rekening Terdaftar (dari pendaftaran / akun terapis)
-  const registeredBank = user?.bankName || "BCA";
-  const registeredAccountNum = user?.bankAccountNumber || "8270192831";
-  const registeredAccountHolder = user?.bankAccountHolder || user?.name || "Antares Bima Kusuma";
+  const matchedAccInitial = accounts.find(
+    (a) => a.email.toLowerCase() === (user?.email || "").toLowerCase()
+  );
+  const registeredBank = user?.bankName || matchedAccInitial?.bankName || "BCA";
+  const registeredAccountNum = user?.bankAccountNumber || matchedAccInitial?.bankAccountNumber || "";
+  const registeredAccountHolder =
+    user?.bankAccountHolder || matchedAccInitial?.bankAccountHolder || user?.name || "Terapis";
 
   // State Ubah Rekening Bank di Data Profile
   const [isEditingBank, setIsEditingBank] = useState(false);
@@ -84,7 +93,7 @@ function ProfilTerapisContent() {
   });
 
   // Modal Tarik Dana & Multi-Rekening Bank
-  const [showWithdrawModal, setShowWithdrawModal] = useState(false);
+  const [showBankDropdown, setShowBankDropdown] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [withdrawBank, setWithdrawBank] = useState(registeredBank);
   const [withdrawAccount, setWithdrawAccount] = useState(registeredAccountNum);
@@ -159,16 +168,64 @@ function ProfilTerapisContent() {
       rating: stats.rating,
     }));
 
-    if (user?.bankName) {
-      setWithdrawBank(user.bankName);
-      setBankFormData((prev) => ({ ...prev, bankName: user.bankName || "BCA" }));
-    }
-    if (user?.bankAccountNumber) {
-      setWithdrawAccount(user.bankAccountNumber);
-      setBankFormData((prev) => ({ ...prev, bankAccountNumber: user.bankAccountNumber || "8270192831" }));
-    }
-    if (user?.bankAccountHolder || user?.name) {
-      setBankFormData((prev) => ({ ...prev, bankAccountHolder: user?.bankAccountHolder || user?.name || "Antares Bima Kusuma" }));
+    const matchedAcc = accounts.find(
+      (a) => a.email.toLowerCase() === (user?.email || "").toLowerCase()
+    );
+    const effectiveBank = user?.bankName || matchedAcc?.bankName || "BCA";
+    const effectiveAccNum = user?.bankAccountNumber || matchedAcc?.bankAccountNumber || "";
+    const effectiveHolder =
+      user?.bankAccountHolder || matchedAcc?.bankAccountHolder || user?.name || "Terapis";
+
+    setBankFormData({
+      bankName: effectiveBank,
+      bankAccountNumber: effectiveAccNum,
+      bankAccountHolder: effectiveHolder,
+    });
+
+    if (typeof window !== "undefined" && user?.email) {
+      const bankKey = `pijatin_therapist_banks_${user.email.toLowerCase()}`;
+      let loadedBanks: BankAccountItem[] = [];
+      try {
+        const raw = localStorage.getItem(bankKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            loadedBanks = parsed;
+          }
+        }
+      } catch {
+        // ignore
+      }
+
+      const isAntaresEmail = user.email.toLowerCase() === "antares@pijat.in";
+      const isStaleAntaresDefault =
+        !isAntaresEmail &&
+        loadedBanks.length === 1 &&
+        loadedBanks[0].accountNumber === "8270192831" &&
+        loadedBanks[0].accountHolder === "Antares Bima Kusuma";
+
+      if (loadedBanks.length === 0 || isStaleAntaresDefault) {
+        loadedBanks = [
+          {
+            id: "bank-registered",
+            bankName: effectiveBank,
+            accountNumber: effectiveAccNum || "-",
+            accountHolder: effectiveHolder,
+            isPrimary: true,
+          },
+        ];
+        localStorage.setItem(bankKey, JSON.stringify(loadedBanks));
+      }
+
+      setBankAccounts(loadedBanks);
+      const primary = loadedBanks.find((b) => b.isPrimary) || loadedBanks[0];
+      if (primary) {
+        setWithdrawBank(primary.bankName);
+        setWithdrawAccount(primary.accountNumber);
+      }
+    } else {
+      setWithdrawBank(effectiveBank);
+      setWithdrawAccount(effectiveAccNum);
     }
 
     const updateWalletState = () => {
@@ -180,7 +237,7 @@ function ProfilTerapisContent() {
     return () => {
       window.removeEventListener("pijatin_wallet_updated", updateWalletState);
     };
-  }, [user?.name]);
+  }, [user?.email, user?.name, user?.bankName, user?.bankAccountNumber, user?.bankAccountHolder, accounts]);
 
   // Modal Dialogs
   const [showLogoutModal, setShowLogoutModal] = useState(false);
@@ -265,9 +322,9 @@ function ProfilTerapisContent() {
       return;
     }
 
-    const ok = withdrawWallet(amountNum, withdrawBank, withdrawAccount);
+    const ok = withdrawWallet(amountNum, withdrawBank, withdrawAccount, user?.name);
     if (ok) {
-      setShowWithdrawModal(false);
+      setActiveView("dompet");
       setWithdrawAmount("");
       setSuccessMessage(`Penarikan dana sebesar ${formatRupiah(amountNum)} berhasil diproses ke rekening ${withdrawBank}!`);
       setShowSuccessModal(true);
@@ -300,11 +357,14 @@ function ProfilTerapisContent() {
             {activeView !== "main" ? (
               <button
                 type="button"
-                onClick={() => setActiveView("main")}
-                className="p-1 -ml-1 text-white hover:opacity-80 active:scale-95 transition-all inline-flex items-center justify-center cursor-pointer"
+                onClick={() => setActiveView(activeView === "penarikan" ? "dompet" : "main")}
+                className="p-1 -ml-1 text-white hover:opacity-80 active:scale-95 transition-all inline-flex items-center gap-1.5 cursor-pointer"
                 aria-label="Kembali"
               >
-                <ChevronLeft className="w-6 h-6 stroke-[2.5]" />
+                <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
+                {activeView === "penarikan" && (
+                  <span className="text-xs font-medium text-white">Penarikan Saldo</span>
+                )}
               </button>
             ) : (
               <button
@@ -376,7 +436,7 @@ function ProfilTerapisContent() {
             </div>
           ) : (
             /* Ruang spacer hijau saat sub-halaman (dompet, data profile, dll) agar tombol back & topbar terlihat jelas */
-            <div className="h-4" />
+            <div className={activeView === "penarikan" ? "h-10" : "h-4"} />
           )}
         </div>
 
@@ -870,18 +930,15 @@ function ProfilTerapisContent() {
                   <div className="mt-3 flex gap-2">
                     <button
                       type="button"
-                      onClick={() => setShowWithdrawModal(true)}
+                      onClick={() => {
+                        setWithdrawError("");
+                        setShowBankDropdown(false);
+                        setActiveView("penarikan");
+                      }}
                       className="flex-1 py-2 bg-white text-[#086358] text-xs font-bold rounded-xl active:scale-95 transition-all text-center cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
                     >
                       <ArrowUpRight className="w-3.5 h-3.5 stroke-[2.5]" />
                       <span>Tarik Saldo</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowManageBanksModal(true)}
-                      className="px-3.5 py-2 bg-white/15 hover:bg-white/25 border border-white/30 text-white text-xs font-bold rounded-xl active:scale-95 transition-all text-center cursor-pointer flex items-center justify-center gap-1"
-                    >
-                      <span>+ Bank</span>
                     </button>
                   </div>
                 </div>
@@ -897,16 +954,44 @@ function ProfilTerapisContent() {
 
                 {/* Riwayat Mutasi Dompet */}
                 <div>
-                  <h4 className="text-xs font-bold text-neutral-900 mb-2">
+                  <h4 className="text-xs font-bold text-neutral-900 mb-2.5">
                     Riwayat Transaksi Dompet
                   </h4>
-                  {wallet.transactions.length === 0 ? (
+                  <div className="grid grid-cols-2 gap-2 mb-3">
+                    <button
+                      type="button"
+                      onClick={() => setWalletTab("income")}
+                      className={`py-2 rounded-xl text-[11px] font-semibold transition-all cursor-pointer ${
+                        walletTab === "income"
+                          ? "bg-[#086358] text-white shadow-sm"
+                          : "bg-white text-[#086358] border border-[#086358]"
+                      }`}
+                    >
+                      Pemasukan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWalletTab("withdraw")}
+                      className={`py-2 rounded-xl text-[11px] font-semibold transition-all cursor-pointer ${
+                        walletTab === "withdraw"
+                          ? "bg-[#086358] text-white shadow-sm"
+                          : "bg-white text-[#086358] border border-[#086358]"
+                      }`}
+                    >
+                      Pencairan
+                    </button>
+                  </div>
+                  {wallet.transactions.filter((tx) => tx.type === walletTab).length === 0 ? (
                     <div className="p-4 bg-[#f6f7f8] rounded-xl border border-dashed border-neutral-300 text-center text-xs text-neutral-500">
-                      Belum ada riwayat transaksi. Selesaikan pesanan layanan untuk mulai menerima saldo penghasilan.
+                      {walletTab === "income"
+                        ? "Belum ada riwayat pemasukan. Selesaikan pesanan layanan untuk mulai menerima saldo penghasilan."
+                        : "Belum ada riwayat pencairan saldo."}
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      {wallet.transactions.map((tx) => (
+                      {wallet.transactions
+                        .filter((tx) => tx.type === walletTab)
+                        .map((tx) => (
                         <div
                           key={tx.id}
                           className="p-3 bg-[#f6f7f8] rounded-xl border border-neutral-150 flex items-center justify-between"
@@ -932,6 +1017,150 @@ function ProfilTerapisContent() {
                   )}
                 </div>
               </div>
+            ) : activeView === "penarikan" ? (
+              /* ================================================================= */
+              /* SUB-VIEW: PENARIKAN SALDO (Sesuai Mockup Gambar)                  */
+              /* ================================================================= */
+              <form onSubmit={handleWithdrawSubmit} className="pt-2 px-1 flex flex-col justify-between min-h-[540px]">
+                <div className="space-y-6">
+                  {/* Cairkan ke Rekening & Dropdown Bank */}
+                  <div className="relative">
+                    <p className="text-[11px] text-neutral-700 font-medium">
+                      Cairkan ke Rekening :{" "}
+                      <span className="font-semibold text-neutral-900">
+                        {bankAccounts.find((b) => b.bankName === withdrawBank && b.accountNumber === withdrawAccount)?.accountHolder || registeredAccountHolder}
+                      </span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowBankDropdown((prev) => !prev)}
+                      className="mt-1.5 w-full flex items-center justify-between py-1 text-left cursor-pointer group"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-[13px] font-semibold text-[#1b8a6b] tracking-wide">
+                          {withdrawAccount}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 text-[12px] font-extrabold text-[#163a70]">
+                          {(() => {
+                            const bLower = withdrawBank.toLowerCase();
+                            const logoPath = bLower.includes("bca")
+                              ? "/banks/bca.svg"
+                              : bLower.includes("bri")
+                              ? "/banks/bri.svg"
+                              : bLower.includes("bni")
+                              ? "/banks/bni.svg"
+                              : bLower.includes("mandiri")
+                              ? "/banks/livin.svg"
+                              : bLower.includes("jatim")
+                              ? "/banks/bankjatim.svg"
+                              : bLower.includes("seabank")
+                              ? "/banks/seabank.svg"
+                              : bLower.includes("bsi")
+                              ? "/banks/bsi.svg"
+                              : null;
+                            return logoPath ? (
+                              <img src={logoPath} alt={withdrawBank} className="h-3.5 w-auto object-contain" />
+                            ) : (
+                              <span>{withdrawBank}</span>
+                            );
+                          })()}
+                        </span>
+                      </div>
+                      <ChevronDown className="w-4 h-4 text-neutral-500 group-hover:text-neutral-800 transition-colors" />
+                    </button>
+
+                    {showBankDropdown && (
+                      <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-neutral-200 rounded-2xl shadow-lg z-30 overflow-hidden divide-y divide-neutral-100">
+                        {bankAccounts.map((b) => (
+                          <button
+                            key={b.id}
+                            type="button"
+                            onClick={() => {
+                              setWithdrawBank(b.bankName);
+                              setWithdrawAccount(b.accountNumber);
+                              setShowBankDropdown(false);
+                            }}
+                            className={`w-full px-3.5 py-2.5 text-left flex items-center justify-between hover:bg-teal-50/70 transition-colors cursor-pointer ${
+                              b.bankName === withdrawBank && b.accountNumber === withdrawAccount ? "bg-teal-50/50" : ""
+                            }`}
+                          >
+                            <div>
+                              <p className="text-[11px] font-bold text-neutral-800">
+                                {b.accountNumber} • {b.bankName}
+                              </p>
+                              <p className="text-[9.5px] text-neutral-500">a.n {b.accountHolder}</p>
+                            </div>
+                            {b.isPrimary && (
+                              <span className="text-[8.5px] font-bold text-[#086358] bg-teal-100 px-1.5 py-0.5 rounded-full">
+                                Utama
+                              </span>
+                            )}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowBankDropdown(false);
+                            setShowManageBanksModal(true);
+                          }}
+                          className="w-full px-3.5 py-2.5 text-left text-[11px] font-bold text-[#086358] hover:bg-teal-50 cursor-pointer"
+                        >
+                          + Tambah Rekening Baru
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Nominal Besar di Tengah */}
+                  <div className="text-center pt-2 pb-1">
+                    <button
+                      type="button"
+                      onClick={() => setWithdrawAmount(wallet.balance.toString())}
+                      className="cursor-pointer group"
+                      title="Klik untuk isi seluruh saldo"
+                    >
+                      <p className="text-[26px] font-bold text-neutral-900 tracking-tight group-hover:text-[#086358] transition-colors">
+                        Rp. {Number(withdrawAmount || 0).toLocaleString("id-ID")}
+                      </p>
+                    </button>
+                    {withdrawError && (
+                      <p className="text-[10.5px] text-red-600 font-medium mt-1.5">{withdrawError}</p>
+                    )}
+                  </div>
+
+                  {/* Keypad Angka 3x4 Bersih */}
+                  <div className="grid grid-cols-3 gap-y-4 gap-x-2 pt-2">
+                    {["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"].map((key) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => {
+                          if (key === ".") {
+                            setWithdrawAmount("");
+                          } else if (key === "⌫") {
+                            setWithdrawAmount((prev) => prev.slice(0, -1));
+                          } else {
+                            setWithdrawAmount((prev) => (prev === "0" ? key : prev + key));
+                          }
+                        }}
+                        className={`h-12 rounded-xl text-lg font-medium flex items-center justify-center hover:bg-neutral-100 active:bg-neutral-200 transition-colors cursor-pointer ${
+                          key === "⌫" ? "text-neutral-400 text-sm" : "text-neutral-600"
+                        }`}
+                      >
+                        {key}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Tombol Lanjutkan */}
+                <button
+                  type="submit"
+                  className="w-full py-3 mt-4 rounded-xl bg-[#086358] text-white text-xs font-semibold hover:bg-[#064e45] active:scale-[0.98] transition-all cursor-pointer shadow-xs"
+                >
+                  Lanjutkan
+                </button>
+              </form>
             ) : (
               /* ================================================================= */
               /* SUB-VIEW: BANTUAN & CS (Sesuai Mockup Gambar)                     */
@@ -1032,112 +1261,6 @@ function ProfilTerapisContent() {
         </div>
 
         {/* ========================================================================= */}
-        {/* MODAL TARIK SALDO DOMPET KE REKENING TERDAFTAR                           */}
-        {/* ========================================================================= */}
-        {showWithdrawModal && (
-          <div className="absolute inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-end justify-center p-0 animate-in fade-in duration-200">
-            <div className="w-full bg-white rounded-t-3xl p-5 pb-8 space-y-3.5 shadow-2xl animate-in slide-in-from-bottom duration-300">
-              <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
-                <div>
-                  <h3 className="text-xs font-bold text-neutral-900">
-                    Tarik Saldo ke Rekening Bank
-                  </h3>
-                  <p className="text-[9.5px] text-neutral-400 mt-0.5">
-                    Dana akan ditransfer ke rekening resmi terdaftar Anda
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowWithdrawModal(false)}
-                  className="p-1 text-neutral-400 hover:text-neutral-700"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Pilih Rekening Tujuan & Tombol Kelola Rekening */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-[10px] text-neutral-500 font-semibold">
-                    Rekening Tujuan
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setShowManageBanksModal(true)}
-                    className="text-[10px] font-bold text-[#086358] hover:underline cursor-pointer"
-                  >
-                    + Tambah / Hapus Bank
-                  </button>
-                </div>
-                <select
-                  value={`${withdrawBank}|${withdrawAccount}`}
-                  onChange={(e) => {
-                    const [bName, bNum] = e.target.value.split("|");
-                    setWithdrawBank(bName);
-                    setWithdrawAccount(bNum);
-                  }}
-                  className="w-full h-10 px-3 text-xs border border-teal-200 rounded-xl bg-teal-50/60 text-neutral-800 font-semibold focus:outline-none focus:border-[#086358]"
-                >
-                  {bankAccounts.map((b) => (
-                    <option key={b.id} value={`${b.bankName}|${b.accountNumber}`}>
-                      {b.bankName} - {b.accountNumber} (a.n {b.accountHolder}){b.isPrimary ? " ★ Utama" : ""}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <form onSubmit={handleWithdrawSubmit} className="space-y-3">
-                <div>
-                  <label className="text-[10px] text-neutral-500 font-semibold block mb-1">
-                    Nominal Penarikan (Saldo Tersedia: <strong className="text-emerald-700">{formatRupiah(wallet.balance)}</strong>)
-                  </label>
-                  <div className="relative flex items-center">
-                    <span className="absolute left-3 text-xs font-bold text-neutral-400">Rp</span>
-                    <input
-                      type="number"
-                      value={withdrawAmount}
-                      onChange={(e) => setWithdrawAmount(e.target.value)}
-                      placeholder="Contoh: 150000"
-                      required
-                      className="w-full h-10 pl-9 pr-3 text-xs border border-neutral-300 rounded-xl bg-white text-neutral-800 focus:outline-none focus:border-[#086358] font-bold"
-                    />
-                  </div>
-                  {withdrawError && (
-                    <p className="text-[9.5px] text-red-500 mt-1 font-medium">{withdrawError}</p>
-                  )}
-                  <div className="flex items-center gap-1.5 mt-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setWithdrawAmount(wallet.balance.toString())}
-                      className="text-[9px] font-bold text-[#086358] bg-teal-50 px-2 py-0.5 rounded-md hover:bg-teal-100"
-                    >
-                      Tarik Semua Saldo
-                    </button>
-                    <span className="text-[9px] text-neutral-400">• Minimal Rp50.000</span>
-                  </div>
-                </div>
-
-                <div className="pt-2 flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowWithdrawModal(false)}
-                    className="flex-1 py-2.5 rounded-full border border-neutral-300 text-xs font-semibold text-neutral-600 cursor-pointer"
-                  >
-                    Batal
-                  </button>
-                  <button
-                    type="submit"
-                    className="flex-1 py-2.5 rounded-full bg-[#086358] text-white text-xs font-bold hover:bg-[#064e45] active:scale-95 transition-all cursor-pointer shadow-xs"
-                  >
-                    Konfirmasi Tarik
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* ========================================================================= */}
         {/* MODAL GANTI PASSWORD                                                      */}
         {/* ========================================================================= */}
         {showChangePasswordModal && (
@@ -1221,140 +1344,290 @@ function ProfilTerapisContent() {
         {/* MODAL KELOLA REKENING BANK (TAMBAH / HAPUS / UTAMA)                       */}
         {/* ========================================================================= */}
         {showManageBanksModal && (
-          <div className="absolute inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-end justify-center p-0 animate-in fade-in duration-200">
-            <div className="w-full bg-white rounded-t-3xl p-5 pb-8 space-y-3.5 shadow-2xl max-h-[82vh] overflow-y-auto">
-              <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
-                <h3 className="text-xs font-bold text-neutral-900">
-                  Kelola Rekening Bank
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => {
+          <div className="absolute inset-0 z-50 bg-white flex flex-col animate-in fade-in duration-200">
+            <div className="bg-[#086358] text-white shrink-0">
+              <IPhoneStatusBar theme="light" time="9:41" />
+            </div>
+            <div className="px-5 pt-3 pb-2 flex items-center justify-between shrink-0 bg-white">
+              <button
+                type="button"
+                onClick={() => {
+                  if (addBankStep === "input" || addBankStep === "saved") {
+                    setAddBankStep("list");
+                    setBankError("");
+                  } else {
                     setShowManageBanksModal(false);
                     setBankError("");
-                  }}
-                  className="p-1 text-neutral-400 hover:text-neutral-700 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Daftar Rekening Tersimpan */}
-              <div className="space-y-2">
-                {bankAccounts.map((b) => (
-                  <div
-                    key={b.id}
-                    className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${
-                      b.isPrimary ? "bg-teal-50/70 border-teal-300" : "bg-neutral-50 border-neutral-200"
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] font-bold text-neutral-900">
-                          {b.bankName} - {b.accountNumber}
-                        </span>
-                        {b.isPrimary && (
-                          <span className="text-[8.5px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-full">
-                            Utama
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[9.5px] text-neutral-500 truncate">a.n {b.accountHolder}</p>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {!b.isPrimary && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            saveBankAccounts(
-                              bankAccounts.map((item) => ({
-                                ...item,
-                                isPrimary: item.id === b.id,
-                              }))
-                            );
-                          }}
-                          className="text-[9.5px] font-bold text-[#086358] bg-white border border-teal-200 px-2 py-1 rounded-lg hover:bg-teal-50 cursor-pointer"
-                        >
-                          Utama
-                        </button>
-                      )}
-                      {bankAccounts.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const filtered = bankAccounts.filter((item) => item.id !== b.id);
-                            if (b.isPrimary && filtered.length > 0) {
-                              filtered[0].isPrimary = true;
-                            }
-                            saveBankAccounts(filtered);
-                          }}
-                          className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg cursor-pointer"
-                          title="Hapus Rekening"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Form Tambah Rekening Baru */}
-              <div className="pt-2 border-t border-neutral-100 space-y-2.5">
-                <p className="text-[10.5px] font-bold text-neutral-800">+ Tambah Rekening Baru</p>
-                <select
-                  value={newBankName}
-                  onChange={(e) => setNewBankName(e.target.value)}
-                  className="w-full h-9 px-3 text-xs border border-neutral-300 rounded-xl bg-white text-neutral-800 focus:outline-none focus:border-[#086358]"
-                >
-                  <option value="BCA">Bank BCA</option>
-                  <option value="Mandiri">Bank Mandiri</option>
-                  <option value="BRI">Bank BRI</option>
-                  <option value="BNI">Bank BNI</option>
-                  <option value="BSI">Bank BSI</option>
-                  <option value="GoPay / OVO">E-Wallet (GoPay / OVO / Dana)</option>
-                </select>
-                <input
-                  type="text"
-                  placeholder="Nomor Rekening / No. HP E-Wallet"
-                  value={newBankNumber}
-                  onChange={(e) => setNewBankNumber(e.target.value.replace(/[^0-9]/g, ""))}
-                  className="w-full h-9 px-3 text-xs border border-neutral-300 rounded-xl focus:outline-none focus:border-[#086358]"
-                />
-                <input
-                  type="text"
-                  placeholder="Nama Pemilik Rekening (Sesuai KTP)"
-                  value={newBankHolder}
-                  onChange={(e) => setNewBankHolder(e.target.value)}
-                  className="w-full h-9 px-3 text-xs border border-neutral-300 rounded-xl focus:outline-none focus:border-[#086358]"
-                />
-                {bankError && (
-                  <p className="text-[10px] text-red-600 font-medium">{bankError}</p>
-                )}
+                  }
+                }}
+                className="flex items-center gap-1.5 -ml-1 text-neutral-800 hover:opacity-75 cursor-pointer"
+                aria-label="Kembali"
+              >
+                <ChevronLeft className="w-4 h-4 stroke-[2]" />
+                <span className="text-[11px] font-medium text-neutral-800">
+                  {addBankStep === "saved" ? "Rekening Tersimpan" : "Tambah Bank Baru"}
+                </span>
+              </button>
+              {addBankStep === "list" && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setBankError("");
-                    if (newBankNumber.trim().length < 6) {
-                      setBankError("Nomor rekening minimal 6 digit angka.");
-                      return;
-                    }
-                    const newItem: BankAccountItem = {
-                      id: `bank-${Date.now()}`,
-                      bankName: newBankName,
-                      accountNumber: newBankNumber.trim(),
-                      accountHolder: newBankHolder.trim() || registeredAccountHolder,
-                      isPrimary: false,
-                    };
-                    saveBankAccounts([...bankAccounts, newItem]);
-                    setNewBankNumber("");
-                    setNewBankHolder("");
-                  }}
-                  className="w-full py-2.5 rounded-full bg-[#086358] hover:bg-[#064e45] text-white text-xs font-bold cursor-pointer"
+                  onClick={() => setAddBankStep("saved")}
+                  className="text-[9.5px] font-semibold text-[#086358] bg-teal-50 px-2.5 py-1 rounded-full hover:bg-teal-100 cursor-pointer"
                 >
-                  Tambah Rekening
+                  Rekening ({bankAccounts.length})
                 </button>
-              </div>
+              )}
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-5 pt-1 pb-6 scrollbar-none">
+              {addBankStep === "saved" ? (
+                <div className="space-y-2.5 pt-2">
+                  {bankAccounts.map((b) => (
+                    <div
+                      key={b.id}
+                      className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${
+                        b.isPrimary ? "bg-teal-50/70 border-teal-300" : "bg-neutral-50 border-neutral-200"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11px] font-bold text-neutral-900">
+                            {b.bankName} - {b.accountNumber}
+                          </span>
+                          {b.isPrimary && (
+                            <span className="text-[8.5px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-full">
+                              Utama
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[9.5px] text-neutral-500 truncate">a.n {b.accountHolder}</p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {!b.isPrimary && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              saveBankAccounts(
+                                bankAccounts.map((item) => ({
+                                  ...item,
+                                  isPrimary: item.id === b.id,
+                                }))
+                              );
+                            }}
+                            className="text-[9.5px] font-bold text-[#086358] bg-white border border-teal-200 px-2 py-1 rounded-lg hover:bg-teal-50 cursor-pointer"
+                          >
+                            Utama
+                          </button>
+                        )}
+                        {bankAccounts.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const filtered = bankAccounts.filter((item) => item.id !== b.id);
+                              if (b.isPrimary && filtered.length > 0) {
+                                filtered[0].isPrimary = true;
+                              }
+                              saveBankAccounts(filtered);
+                            }}
+                            className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg cursor-pointer"
+                            title="Hapus Rekening"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : addBankStep === "list" ? (
+                <div className="space-y-3">
+                  <p className="text-[11px] font-bold text-neutral-900">List Bank</p>
+
+                  {/* 3x2 Grid Bank Populer dengan Logo Resmi di Dalam Lingkaran */}
+                  <div className="grid grid-cols-3 gap-2.5">
+                    {[
+                      { name: "BCA", logo: "/banks/bca.svg" },
+                      { name: "BRI", logo: "/banks/bri.svg" },
+                      { name: "BNI", logo: "/banks/bni.svg" },
+                      { name: "Bank Jatim", logo: "/banks/bankjatim.svg" },
+                      { name: "Mandiri", logo: "/banks/livin.svg" },
+                      { name: "SeaBank", logo: "/banks/seabank.svg" },
+                    ].map((bank) => (
+                      <button
+                        key={bank.name}
+                        type="button"
+                        onClick={() => {
+                          setNewBankName(bank.name);
+                          setAddBankStep("input");
+                        }}
+                        className="aspect-square bg-[#fafafa] hover:bg-teal-50/50 rounded-xl flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                        title={bank.name}
+                      >
+                        <div className="w-15 h-15 rounded-full bg-white border border-neutral-300 flex items-center justify-center p-2.5">
+                          <img
+                            src={bank.logo}
+                            alt={bank.name}
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Search Input Cari Rekening */}
+                  <div className="relative flex items-center bg-[#f6f7f8] rounded-full h-9 px-4">
+                    <input
+                      type="text"
+                      placeholder="Cari rekening"
+                      value={bankSearch}
+                      onChange={(e) => setBankSearch(e.target.value)}
+                      className="w-full bg-transparent text-[11px] text-neutral-800 placeholder:text-neutral-400 text-center focus:outline-none pr-5"
+                    />
+                    <Search className="w-4 h-4 text-[#086358] shrink-0" />
+                  </div>
+
+                  {/* Label Semua Bank */}
+                  <p className="text-[9.5px] font-semibold text-neutral-700 pt-1">Semua Bank</p>
+
+                  {/* Daftar Semua Bank */}
+                  <div className="divide-y divide-neutral-100">
+                    {[
+                      { name: "Allo Bank", logo: "/banks/allo.svg" },
+                      { name: "Amar Bank", logo: "/banks/amar.svg" },
+                      { name: "BANK ACEH", logo: "/banks/bank-aceh.svg" },
+                      { name: "BANK ACEH SYARIAH", logo: "/banks/bank-aceh-syariah.svg" },
+                      { name: "BANK ANZ INDONESIA", logo: "/banks/bank-anz.svg" },
+                      { name: "Bank BSI", logo: "/banks/bsi.svg" },
+                      { name: "CIMB Niaga", logo: "/banks/cimb.svg" },
+                      { name: "Danamon", logo: "/banks/danamon.svg" },
+                      { name: "GoPay / OVO", logo: "/banks/gopay.svg" },
+                    ]
+                      .filter((b) => b.name.toLowerCase().includes(bankSearch.trim().toLowerCase()))
+                      .map((b) => (
+                        <button
+                          key={b.name}
+                          type="button"
+                          onClick={() => {
+                            setNewBankName(b.name);
+                            setAddBankStep("input");
+                          }}
+                          className="w-full py-2.5 text-left text-[11.5px] font-normal text-neutral-800 hover:bg-neutral-50 flex items-center gap-3 cursor-pointer"
+                        >
+                          <span className="w-6 h-6 rounded-full border border-neutral-200 bg-white p-1 flex items-center justify-center shrink-0">
+                            <img src={b.logo} alt={b.name} className="w-full h-full object-contain" />
+                          </span>
+                          <span>{b.name}</span>
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4 pt-1 flex flex-col justify-between min-h-[600px]">
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-[10.5px] font-bold text-neutral-800 block mb-1.5">
+                        Bank Tujuan
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setAddBankStep("list")}
+                        className="w-full h-10 px-3.5 rounded-xl bg-[#f6f7f8] border border-neutral-200 flex items-center justify-between text-xs font-semibold text-neutral-800 cursor-pointer"
+                      >
+                        <span>{newBankName}</span>
+                        <ChevronDown className="w-4 h-4 text-[#086358]" />
+                      </button>
+                    </div>
+
+                    <div>
+                      <label className="text-[10.5px] font-bold text-neutral-800 block mb-1.5">
+                        Nomor Rekening
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Masukkan nomor rekening"
+                        value={newBankNumber}
+                        onChange={(e) => setNewBankNumber(e.target.value.replace(/[^0-9]/g, ""))}
+                        className="w-full h-10 px-3.5 text-xs bg-[#f6f7f8] border border-neutral-200 rounded-xl focus:outline-none focus:border-[#086358]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-[10.5px] font-bold text-neutral-800 block mb-1.5">
+                        Nama Pemilik Rekening
+                      </label>
+                      <input
+                        type="text"
+                        placeholder={registeredAccountHolder}
+                        value={newBankHolder}
+                        onChange={(e) => setNewBankHolder(e.target.value)}
+                        className="w-full h-10 px-3.5 text-xs bg-[#f6f7f8] border border-neutral-200 rounded-xl focus:outline-none focus:border-[#086358]"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <span className="w-4 h-4 rounded-sm bg-[#086358] text-white text-[9px] font-bold flex items-center justify-center shrink-0">
+                        !
+                      </span>
+                      <p className="text-[10px] text-neutral-600">
+                        Pastikan kembali nomor rekening sudah sesuai.
+                      </p>
+                    </div>
+
+                    {bankError && (
+                      <p className="text-[10.5px] text-red-600 font-medium">{bankError}</p>
+                    )}
+
+                    {/* Keypad Angka 3x4 */}
+                    <div className="grid grid-cols-3 gap-y-3 gap-x-2 pt-3">
+                      {["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"].map((key) => (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => {
+                            if (key === ".") {
+                              setNewBankNumber("");
+                            } else if (key === "⌫") {
+                              setNewBankNumber((prev) => prev.slice(0, -1));
+                            } else {
+                              setNewBankNumber((prev) => prev + key);
+                            }
+                          }}
+                          className={`h-11 rounded-xl text-lg font-medium flex items-center justify-center hover:bg-neutral-100 active:bg-neutral-200 transition-colors cursor-pointer ${
+                            key === "⌫" ? "text-neutral-400 text-sm" : "text-neutral-600"
+                          }`}
+                        >
+                          {key}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBankError("");
+                      if (newBankNumber.trim().length < 6) {
+                        setBankError("Nomor rekening minimal 6 digit angka.");
+                        return;
+                      }
+                      const newItem: BankAccountItem = {
+                        id: `bank-${Date.now()}`,
+                        bankName: newBankName,
+                        accountNumber: newBankNumber.trim(),
+                        accountHolder: newBankHolder.trim() || registeredAccountHolder,
+                        isPrimary: false,
+                      };
+                      saveBankAccounts([...bankAccounts, newItem]);
+                      setNewBankNumber("");
+                      setNewBankHolder("");
+                      setAddBankStep("saved");
+                    }}
+                    className="w-full py-3 rounded-xl bg-[#086358] hover:bg-[#064e45] text-white text-xs font-semibold cursor-pointer active:scale-[0.98] transition-all"
+                  >
+                    Lanjutkan
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}

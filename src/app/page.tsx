@@ -80,49 +80,79 @@ export default function HomePage() {
       {/* Mobile Device Container (iPhone 14/15/16 Pro Frame) */}
       <main className="relative w-full max-w-[400px] min-h-screen sm:min-h-0 sm:h-[844px] sm:max-h-[96vh] sm:rounded-[52px] sm:ring-[10px] sm:ring-neutral-800/90 sm:shadow-[0_25px_60px_-15px_rgba(0,0,0,0.7)] overflow-hidden flex flex-col bg-white text-neutral-800 select-none">
         
-        {/* Top App Header with Smooth Flowing Wave & iPhone Status Bar */}
-        <div className="relative w-full overflow-hidden shrink-0 bg-gradient-to-r from-[#086358] via-[#097367] to-[#0A8072]">
-          
-          {/* iOS Status Bar */}
-          <IPhoneStatusBar theme="light" time="9:41" />
+        {/* iOS Status Bar on White Background */}
+        <div className="bg-white shrink-0">
+          <IPhoneStatusBar theme="dark" time="9:41" />
+        </div>
 
+        {/* Top App Header with Smooth Flowing Diagonal Wave */}
+        <div
+          className="relative w-full overflow-hidden shrink-0"
+          style={{
+            background:
+              "radial-gradient(ellipse 70% 95% at 10% 108%, rgba(255,255,255,0.40) 0%, rgba(255,255,255,0.14) 45%, rgba(255,255,255,0) 78%), radial-gradient(ellipse 55% 70% at 92% 115%, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0) 72%), radial-gradient(ellipse 50% 60% at 62% 0%, rgba(2,62,58,0.45) 0%, rgba(2,62,58,0) 75%), linear-gradient(165deg, #055E58 0%, #0B736A 52%, #2F9286 100%)",
+          }}
+        >
           {/* Header Bar */}
-          <div className="pt-2 pb-5 px-5 flex items-center justify-between text-white">
-            <h1 className="text-sm font-semibold tracking-wide">
-              Selamat Datang di Pijat.In
+          <div className="pt-4 pb-14 px-5 flex items-start justify-between gap-2 text-white relative z-10">
+            <h1 className="text-[13.5px] font-medium tracking-normal whitespace-nowrap pt-2">
+              Selamat Datang di Pijat.in
             </h1>
 
             {/* Right Icons: Tampilkan Keranjang & Profil HANYA jika sudah login */}
             {isLoggedIn ? (
-              <div className="flex items-center gap-3">
-                {/* Shopping Bag Icon with Badge */}
+              <div className="flex items-start gap-4 shrink-0">
+                {/* Solid White Shopping Bag Icon with Red Dot */}
                 <Link
                   href="/keranjang"
-                  className="relative p-1.5 text-white/90 hover:text-white active:scale-95 transition-all"
+                  className="relative mt-1.5 text-white hover:opacity-90 active:scale-95 transition-all shrink-0 flex items-center justify-center w-7 h-7"
                   aria-label="Keranjang Belanja"
                 >
-                  <ShoppingBag className="w-5 h-5 stroke-[2]" />
+                  <svg className="w-[24px] h-[24px]" viewBox="0 0 24 24" fill="none">
+                    {/* Top white handle arc */}
+                    <path
+                      d="M8.5 8.5V7.5C8.5 5.57 10.07 4 12 4C13.93 4 15.5 5.57 15.5 7.5V8.5"
+                      stroke="white"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                    {/* Solid white rounded bag body */}
+                    <rect x="4" y="8" width="16" height="12.5" rx="2.8" fill="white" />
+                    {/* Curved inner U-cutout showing teal background */}
+                    <path
+                      d="M8.3 8.2C8.3 10.45 9.96 12.2 12 12.2C14.04 12.2 15.7 10.45 15.7 8.2"
+                      stroke="#076B62"
+                      strokeWidth="2.1"
+                      strokeLinecap="round"
+                    />
+                  </svg>
                   {totalCartCount > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 bg-red-500 text-white text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center border border-white">
-                      {totalCartCount}
-                    </span>
+                    <span className="absolute top-1.5 left-0 w-2 h-2 rounded-full bg-[#FF1A1A]" />
                   )}
                 </Link>
 
-                {/* User Profile Pill */}
-                <div 
+                {/* Solid White Profile Circle with Dark Teal Silhouette */}
+                <div
                   onClick={() => router.push("/akun")}
-                  className="flex flex-col items-center cursor-pointer hover:opacity-90 active:scale-95 transition-all text-center"
+                  className="flex flex-col items-center cursor-pointer hover:opacity-90 active:scale-95 transition-all text-center shrink-0"
                 >
-                  <div className="w-7 h-7 rounded-full border border-white/70 bg-white/20 flex items-center justify-center overflow-hidden">
-                    <User className="w-4 h-4 text-white stroke-[2.2]" />
+                  <div className="w-[34px] h-[34px] rounded-full bg-white flex items-center justify-center shadow-xs">
+                    <svg className="w-[34px] h-[34px]" viewBox="0 0 36 36" fill="none">
+                      {/* Head circle centered with generous white margin */}
+                      <circle cx="18" cy="12.8" r="4.1" fill="#0B6A5F" />
+                      {/* Floating crescent shoulders inside circle */}
+                      <path
+                        d="M9.6 25.1C11.4 21.1 14.4 19.2 18 19.2C21.6 19.2 24.6 21.1 26.4 25.1C24.2 27.1 21.2 28.2 18 28.2C14.8 28.2 11.8 27.1 9.6 25.1Z"
+                        fill="#0B6A5F"
+                      />
+                    </svg>
                   </div>
                   <div className="flex flex-col items-center mt-0.5 leading-tight">
-                    <span className="text-[10px] font-semibold text-white">
+                    <span className="text-[9.5px] font-bold text-white whitespace-nowrap max-w-[80px] truncate">
                       {displayName}
                     </span>
-                    <span className="text-[8px] text-teal-100/80">
-                      Customer
+                    <span className="text-[7px] text-teal-50/90 whitespace-nowrap">
+                      ID : {user?.id ? user.id.replace(/-/g, "").slice(0, 7).toUpperCase() : "AV06798"}
                     </span>
                   </div>
                 </div>
@@ -130,25 +160,34 @@ export default function HomePage() {
             ) : null}
           </div>
 
-          {/* Smooth Bottom Curve Wave */}
-          <div className="w-full h-4 bg-white rounded-t-[28px] -mt-1" />
+          {/* Smooth Diagonal S-Wave Curve matching reference */}
+          <svg
+            viewBox="0 0 400 64"
+            preserveAspectRatio="none"
+            className="absolute bottom-0 left-0 w-full h-[60px] pointer-events-none"
+          >
+            <path
+              d="M0,14 C95,-2 245,62 400,34 L400,64 L0,64 Z"
+              fill="#ffffff"
+            />
+          </svg>
         </div>
 
         {/* Scrollable Main Content */}
-        <div className="flex-1 overflow-y-auto px-4 pb-24 space-y-5">
+        <div className="flex-1 overflow-y-auto px-4 pb-24 space-y-5 relative z-10 -mt-9">
           
           {/* Section: Penawaran Menarik */}
           <div>
-            <h2 className="text-xs font-bold text-neutral-800 mb-2.5">
+            <h2 className="text-[13.5px] font-semibold text-neutral-800 mb-3.5 pl-2 tracking-tight">
               Penawaran Menarik
             </h2>
             
             {/* Promo Card Carousel / Banner */}
-            <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
+            <div className="flex gap-3 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-2">
               {/* Banner 1 */}
-              <div className="min-w-[280px] w-[280px] h-[130px] rounded-2xl bg-[#E8F8F5] border border-teal-100 p-3.5 flex items-center justify-between relative overflow-hidden shadow-2xs shrink-0">
-                {/* Image Terapis */}
-                <div className="w-[88px] h-[105px] rounded-xl overflow-hidden shrink-0 relative bg-teal-200">
+              <div className="min-w-[292px] w-[292px] h-[142px] rounded-2xl bg-[#EFFCF9] flex items-center justify-between relative overflow-hidden shadow-[0_4px_14px_rgba(0,0,0,0.07)] shrink-0">
+                {/* Soft Mint Semicircle Accent + Image Terapis */}
+                <div className="w-[126px] h-full overflow-hidden shrink-0 relative rounded-r-full bg-[#97E6D5]">
                   <img
                     src="https://images.unsplash.com/photo-1544161515-4ab6ce6db874?auto=format&fit=crop&w=300&q=80"
                     alt="Promo"
@@ -157,26 +196,39 @@ export default function HomePage() {
                 </div>
                 
                 {/* Banner Text & Button */}
-                <div className="flex-1 pl-3 flex flex-col justify-between h-full py-0.5">
-                  <p className="text-[11px] font-semibold text-[#0B5C52] leading-tight">
+                <div className="flex-1 px-3 py-4 flex flex-col justify-center gap-3 h-full relative z-10">
+                  <p className="text-[10.5px] font-semibold text-[#0E7A6C] leading-snug">
                     Nikmati pengalaman pijat profesional di rumah anda
                   </p>
-                  <div>
+                  <div className="flex justify-center">
                     <button
                       onClick={handleOrderClick}
-                      className="px-3 py-1 bg-white border border-[#2EB8A3] text-[#0B5C52] text-[10px] font-bold rounded-lg hover:bg-teal-50 active:scale-95 transition-all shadow-2xs cursor-pointer"
+                      className="px-3 py-1.5 bg-white border border-[#4DCBB6] text-[#1CA38F] text-[9.5px] font-medium rounded-md hover:bg-teal-50 active:scale-95 transition-all cursor-pointer"
                     >
                       Pesan Sekarang
                     </button>
                   </div>
                 </div>
 
-                {/* Botanical leaves deco in banner */}
-                <div className="absolute right-0 top-0 w-12 h-12 pointer-events-none opacity-40">
-                  <svg viewBox="0 0 50 50" fill="none">
-                    <path d="M45 5 C35 15, 25 35, 30 45" stroke="#2EB8A3" strokeWidth="2"/>
-                    <circle cx="28" cy="18" r="3" fill="#2EB8A3"/>
-                    <circle cx="38" cy="28" r="2.5" fill="#2EB8A3"/>
+                {/* Botanical leaves deco bottom-left of text */}
+                <div className="absolute left-[116px] bottom-0 w-10 h-10 pointer-events-none opacity-65">
+                  <svg viewBox="0 0 40 40" fill="none">
+                    <path d="M8 38 C12 24, 22 14, 34 6" stroke="#2EB8A3" strokeWidth="1.2"/>
+                    <ellipse cx="14" cy="24" rx="2.5" ry="4" transform="rotate(-35 14 24)" fill="#7ADACA"/>
+                    <ellipse cx="22" cy="17" rx="2" ry="3.5" transform="rotate(-30 22 17)" fill="#7ADACA"/>
+                    <ellipse cx="20" cy="28" rx="3.5" ry="2" transform="rotate(-15 20 28)" fill="#52C8B5"/>
+                  </svg>
+                </div>
+
+                {/* Botanical leaves deco top-right */}
+                <div className="absolute right-0 top-0 w-16 h-16 pointer-events-none opacity-55">
+                  <svg viewBox="0 0 60 60" fill="none">
+                    <path d="M58 6 C42 12, 28 24, 18 42" stroke="#2EB8A3" strokeWidth="1.2"/>
+                    <path d="M56 18 C44 22, 34 32, 28 48" stroke="#2EB8A3" strokeWidth="1"/>
+                    <circle cx="44" cy="14" r="2.2" fill="#7ADACA"/>
+                    <circle cx="34" cy="22" r="2" fill="#52C8B5"/>
+                    <circle cx="48" cy="26" r="2.2" fill="#7ADACA"/>
+                    <circle cx="38" cy="34" r="1.8" fill="#52C8B5"/>
                   </svg>
                 </div>
               </div>
@@ -237,7 +289,7 @@ export default function HomePage() {
                   />
 
                   {/* Teal Gradient Overlay for Readability */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#063F38]/95 via-[#063F38]/50 to-transparent" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#0B665B]/95 via-[#118073]/40 to-transparent" />
 
                   {/* Card Content Overlay */}
                   <div className="absolute inset-0 p-2.5 flex flex-col justify-end text-white">
@@ -281,38 +333,38 @@ export default function HomePage() {
                 {orders.slice(0, 2).map((order, index) => (
                   <div
                     key={`${order.id}-${index}`}
-                    className="bg-white border border-neutral-100 rounded-2xl p-2.5 shadow-2xs flex items-center justify-between gap-2.5 hover:border-teal-100 transition-all"
+                    className="bg-[#EEFBF8] border border-[#D8F3EC] rounded-2xl overflow-hidden flex items-center justify-between hover:border-[#2EB8A3]/50 transition-all"
                   >
-                    {/* Left: Thumbnail */}
-                    <div className="w-14 h-14 rounded-xl overflow-hidden shrink-0 bg-neutral-100">
+                    {/* Left: Thumbnail flush */}
+                    <div className="w-[82px] self-stretch overflow-hidden shrink-0 bg-neutral-100">
                       <img
                         src={order.imgUrl}
                         alt={order.title}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover min-h-[78px]"
                       />
                     </div>
 
                     {/* Middle: Title & Details */}
-                    <div className="flex-1 min-w-0">
+                    <div className="flex-1 min-w-0 px-3 py-2.5">
                       <h3 className="text-[11px] font-bold text-neutral-800 truncate leading-snug">
                         {order.title}
                       </h3>
-                      <p className="text-[10px] text-neutral-500 mt-0.5">
+                      <p className="text-[9.5px] text-neutral-500 mt-0.5">
                         {order.therapist}
                       </p>
-                      <p className="text-[9px] text-neutral-400 mt-0.5">
+                      <p className="text-[8.5px] text-neutral-400 mt-0.5">
                         {order.date}
                       </p>
                     </div>
 
                     {/* Right: Order ID & Button */}
-                    <div className="flex flex-col items-end justify-between self-stretch shrink-0 py-0.5">
-                      <span className="text-[10px] font-semibold text-neutral-600">
+                    <div className="flex flex-col items-end justify-between self-stretch shrink-0 pr-3 py-2.5">
+                      <span className="text-[9.5px] font-semibold text-neutral-600">
                         ID {order.id}
                       </span>
                       <button
                         onClick={() => setSelectedOrder(order)}
-                        className="text-[10px] font-medium text-[#2EB8A3] border border-[#2EB8A3]/40 hover:bg-teal-50 px-2 py-0.5 rounded-md active:scale-95 transition-all cursor-pointer"
+                        className="text-[9.5px] font-medium text-[#1FA892] bg-white border border-[#BFEBE2] hover:bg-teal-50 px-2.5 py-0.5 rounded-md active:scale-95 transition-all cursor-pointer"
                       >
                         Lihat Pesanan
                       </button>

@@ -47,22 +47,11 @@ export default function RiwayatPage() {
           o = { ...o, status: "Dibatalkan" };
         }
 
-        // Tentukan label status khusus jika membutuhkan 2 terapis
-        const isMulti = (therapistMeta?.totalTherapistsNeeded === 2) || (o.items && o.items.reduce((sum, it) => sum + (it.qty || 1), 0) >= 2);
+        // Gunakan status standar yang sama untuk pesanan 1 maupun 2 terapis
         let customStatusLabel = o.status === "Diproses" ? "Dijadwalkan" : o.status;
 
         if (overdue.isAutoCancelled && o.status === "Dibatalkan") {
-          customStatusLabel = "Dibatalkan (Refund 100%)";
-        } else if (isMulti && o.status !== "Selesai" && o.status !== "Dibatalkan") {
-          const t1 = therapistMeta?.therapist1;
-          const t2 = therapistMeta?.therapist2;
-          if (t1 && t2) {
-            customStatusLabel = "2 Terapis Didapatkan";
-          } else if (t1 || t2) {
-            customStatusLabel = "1/2 Terapis Didapatkan";
-          } else {
-            customStatusLabel = "Mencari 2 Terapis";
-          }
+          customStatusLabel = "Dibatalkan";
         }
 
         return { ...o, customStatusLabel, therapistMeta };
@@ -166,16 +155,26 @@ export default function RiwayatPage() {
                   {/* Top row: Title + Red Status */}
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="text-xs font-bold text-neutral-900 leading-tight">
-                      {order.title}
+                      {(() => {
+                        const totalQty = order.items
+                          ? order.items.reduce((sum, it) => sum + (it.qty || 1), 0)
+                          : 1;
+                        const cleanTitle = order.title
+                          .replace(/\s*\(Terapis\s*\d+\)/gi, "")
+                          .replace(/\s*\(\+\d+\s*lainnya\)/gi, "")
+                          .trim();
+                        return totalQty > 1 ? `${cleanTitle} (${totalQty} Terapis)` : cleanTitle;
+                      })()}
                     </h3>
                     <span
-                      className={`text-[11px] font-semibold shrink-0 ${
-                        order.status === "Dibatalkan"
-                          ? "text-red-500"
-                          : order.status === "Selesai"
-                          ? "text-emerald-600"
-                          : "text-[#086358]"
-                      }`}
+                      className={`text-[11px] font-semibold shrink-0 ${(() => {
+                        const label = ((order as any).customStatusLabel || order.status || "").toLowerCase();
+                        if (label.includes("batal")) return "text-red-500";
+                        if (label.includes("selesai")) return "text-[#84CC16]";
+                        if (label.includes("menunggu")) return "text-sky-500";
+                        if (label.includes("berlangsung")) return "text-orange-500";
+                        return "text-[#1FA892]";
+                      })()}`}
                     >
                       {(order as any).customStatusLabel || (order.status === "Diproses" ? "Dijadwalkan" : order.status)}
                     </span>

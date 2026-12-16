@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, Suspense } from "react";
 import { useRouter, useParams, useSearchParams } from "next/navigation";
+import { appendAutoTherapistMessage } from "@/lib/therapistChatStore";
 import {
   ChevronLeft,
   MapPin,
@@ -273,6 +274,15 @@ function PesananSayaContent() {
 
   // Konfirmasi Sudah Sampai di Tujuan -> Kirim notif ke customer & buka tombol Mulai
   const handleArrivedAtDestination = () => {
+    const totalSlots = matchedOrder?.items
+      ? matchedOrder.items.reduce((acc: number, it: any) => acc + (it.qty || 1), 0)
+      : 1;
+    const chatId = totalSlots > 1 ? `${orderId}__${itemId}` : orderId;
+    appendAutoTherapistMessage(
+      chatId,
+      therapistName,
+      `Halo kak ${orderDetail.customerName}, saya ${therapistName} sudah tiba di lokasi tujuan. Mohon untuk segera mempersiapkan tempat agar layanan dapat segera dimulai.`
+    );
     setHasArrived(true);
     try {
       import("@/lib/notificationStore").then(({ pushNotificationEvent }) => {
@@ -310,6 +320,15 @@ function PesananSayaContent() {
   // Klik Selesai
   const handleSelesai = () => {
     markOrderCompleted(orderId, therapistName, itemId);
+    // Sinkronkan status Selesai ke database MySQL via API
+    fetch("/api/orders", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: orderId,
+        status: "Selesai",
+      }),
+    }).catch(() => {});
     // Masukkan uang hasil layanan ke Dompet Terapis secara real-time
     addOrderEarningsToWallet(orderId, orderDetail.serviceTitle || "Layanan Pijat", orderDetail.totalPriceNum || 100000);
 

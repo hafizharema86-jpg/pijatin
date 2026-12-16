@@ -7,6 +7,7 @@ const WALLET_KEY = "pijatin_therapist_wallet";
 export interface WalletTransaction {
   id: string;
   orderId?: string;
+  therapistName?: string;
   type: "income" | "withdraw";
   title: string;
   amount: number;
@@ -55,23 +56,36 @@ export function getTherapistWallet(therapistName?: string): TherapistWallet {
     // 1. Bersihkan transaksi yang bukan milik terapis ini jika nama terapis spesifik diberikan
     const filteredTransactions = wallet.transactions.filter((tx) => {
       if (!normalizedCurrentName) return true;
-      if (!tx.orderId) return true;
+      if (!tx.orderId) {
+        // Untuk transaksi withdraw, hanya hitung jika milik terapis ini (atau belum bertag)
+        if (tx.therapistName) {
+          return tx.therapistName.trim().toLowerCase() === normalizedCurrentName;
+        }
+        return false;
+      }
       const meta = ordersMeta[tx.orderId];
       if (!meta) return false;
       const takenBy = (meta.takenByTherapist || "").trim().toLowerCase();
-      return takenBy === normalizedCurrentName;
+      const t1 = (meta.therapist1 || "").trim().toLowerCase();
+      const t2 = (meta.therapist2 || "").trim().toLowerCase();
+      return takenBy === normalizedCurrentName || t1 === normalizedCurrentName || t2 === normalizedCurrentName;
     });
 
     const updatedTransactions = filteredTransactions.map((tx) => {
       if (tx.type === "income" && tx.orderId) {
         const found = storedOrdersList.find((o) => o.id === tx.orderId);
-        if (found && typeof found.price === "number" && found.price > 0 && tx.amount !== found.price) {
-          hasChanges = true;
-          return {
-            ...tx,
-            amount: found.price,
-            title: found.title ? `Bagi Hasil ${found.title}` : tx.title,
-          };
+        const meta = ordersMeta[tx.orderId];
+        const isMulti = meta && (meta.totalTherapistsNeeded === 2 || (meta.therapist1 && meta.therapist2));
+        if (found && typeof found.price === "number" && found.price > 0) {
+          const shareAmount = isMulti ? Math.round(found.price / 2) : found.price;
+          if (tx.amount !== shareAmount) {
+            hasChanges = true;
+            return {
+              ...tx,
+              amount: shareAmount,
+              title: found.title ? `Bagi Hasil ${found.title}` : tx.title,
+            };
+          }
         }
       }
       return tx;
@@ -84,12 +98,16 @@ export function getTherapistWallet(therapistName?: string): TherapistWallet {
       if (data.status === "Selesai" && !currentTxOrderIds.has(orderId)) {
         // Hanya tambahkan jika pesanan diselesaikan oleh terapis yang sedang login
         const takenBy = (data.takenByTherapist || "").trim().toLowerCase();
-        if (normalizedCurrentName && takenBy !== normalizedCurrentName) {
+        const t1 = (data.therapist1 || "").trim().toLowerCase();
+        const t2 = (data.therapist2 || "").trim().toLowerCase();
+        if (normalizedCurrentName && takenBy !== normalizedCurrentName && t1 !== normalizedCurrentName && t2 !== normalizedCurrentName) {
           return;
         }
 
         const found = storedOrdersList.find((o) => o.id === orderId);
-        const earningAmount = found && typeof found.price === "number" && found.price > 0 ? found.price : 100000;
+        const rawAmount = found && typeof found.price === "number" && found.price > 0 ? found.price : 100000;
+        const isMulti = data.totalTherapistsNeeded === 2 || (data.therapist1 && data.therapist2);
+        const earningAmount = isMulti ? Math.round(rawAmount / 2) : rawAmount;
         const serviceTitle = found?.title ? `Bagi Hasil ${found.title}` : "Bagi Hasil Layanan Selesai";
 
         const newTx: WalletTransaction = {
@@ -190,12 +208,13 @@ export function addOrderEarningsToWallet(orderId: string, serviceTitle: string, 
 }
 
 // Tarik dana ke rekening bank
-export function withdrawWallet(amount: number, bankName: string, accountNumber: string): boolean {
-  const current = getTherapistWallet();
+export function withdrawWallet(amount: number, bankName: string, accountNumber: string, therapistName?: string): boolean {
+  const current = getTherapistWallet(therapistName);
   if (current.balance < amount) return false;
 
   const newTx: WalletTransaction = {
     id: `wd-${Date.now()}`,
+    therapistName,
     type: "withdraw",
     title: `Penarikan ke ${bankName} (${accountNumber})`,
     amount: -amount,

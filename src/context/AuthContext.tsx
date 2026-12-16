@@ -295,6 +295,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           phone: matchedAccount.phone || user.phone,
           nik: matchedAccount.nik || user.nik,
           gender: matchedAccount.gender || user.gender,
+          bankName: matchedAccount.bankName,
+          bankAccountNumber: matchedAccount.bankAccountNumber,
+          bankAccountHolder: matchedAccount.bankAccountHolder || matchedAccount.name,
           avatarUrl: undefined,
         };
         setUser(updatedUser);
@@ -344,6 +347,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           phone: json.data.phone || user.phone,
           nik: json.data.nik || user.nik,
           gender: json.data.gender || user.gender,
+          bankName: json.data.bankName || user.bankName,
+          bankAccountNumber: json.data.bankAccountNumber || user.bankAccountNumber,
+          bankAccountHolder: json.data.bankAccountHolder || json.data.name,
           avatarUrl: json.data.avatarUrl || undefined,
         };
         setUser(updatedUser);
