@@ -172,8 +172,7 @@ function DetailRiwayatContent() {
     order?.paymentStatus === "Menunggu Verifikasi" ||
     order?.paymentStatus === "Belum Lunas" ||
     order?.paymentStatus === "Menunggu" ||
-    order?.status === "Menunggu Verifikasi" ||
-    order?.status === "Menunggu";
+    order?.status === "Menunggu Verifikasi";
 
   if (!order) {
     return (
@@ -404,7 +403,8 @@ function DetailRiwayatContent() {
                 })()}
               </p>
               <p className="text-[10px] text-neutral-700 mt-0.5">
-                {order.paymentStatus?.toLowerCase().includes("lunas")
+                {!order.paymentStatus?.toLowerCase().includes("belum") &&
+                order.paymentStatus?.toLowerCase().includes("lunas")
                   ? "Anda sudah melunasi tagihan"
                   : `Status pembayaran: ${paymentStatusText}`}
               </p>
@@ -578,7 +578,10 @@ function DetailRiwayatContent() {
               <div className="flex items-center justify-between text-[10px]">
                 <span className="text-neutral-600">Status Pembayaran</span>
                 <span className={`font-semibold ${
-                  order.paymentStatus?.toLowerCase().includes("lunas") ? "text-[#84CC16]" : "text-amber-600"
+                  !order.paymentStatus?.toLowerCase().includes("belum") &&
+                  order.paymentStatus?.toLowerCase().includes("lunas")
+                    ? "text-[#84CC16]"
+                    : "text-amber-600"
                 }`}>
                   {paymentStatusText}
                 </span>
@@ -672,33 +675,30 @@ function DetailRiwayatContent() {
           </div>
         ) : order.status !== "Dibatalkan" ? (
           <div className="absolute bottom-0 left-0 right-0 bg-white border-t border-neutral-100 px-4 py-3 pb-6 flex flex-col gap-2">
-            {isWaitingPayment && (
+            {isWaitingPayment ? (
               <button
                 onClick={() => router.push(`/pembayaran?step=nota&orderId=${order.id}`)}
-                className="w-full py-2.5 bg-[#086358] hover:bg-[#06524a] text-white text-xs font-bold rounded-xl active:scale-95 transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                className="mx-auto px-8 py-2.5 bg-[#086358] hover:bg-[#06524a] text-white text-xs font-bold rounded-full active:scale-95 transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <CreditCard className="w-4 h-4 text-emerald-200" />
-                <span>{order.proofUrl ? "Lihat Nota / Ganti Bukti Pembayaran" : "Bayar Sekarang / Upload Bukti Transfer"}</span>
+                <span>Bayar Sekarang</span>
               </button>
+            ) : (
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setShowCancelConfirm(true)}
+                  className="flex-1 py-2.5 border border-red-300 text-red-500 text-xs font-semibold rounded-full hover:bg-red-50 active:scale-95 transition-all cursor-pointer"
+                >
+                  Batalkan
+                </button>
+                <button
+                  onClick={() => router.push(`/riwayat/${order.id}/ubah-jadwal`)}
+                  className="flex-1 py-2.5 bg-[#086358] text-white hover:bg-[#06524a] text-xs font-semibold rounded-full active:scale-95 transition-all cursor-pointer"
+                >
+                  Ubah Jadwal
+                </button>
+              </div>
             )}
-            <div className="flex gap-3">
-              <button
-                onClick={() => setShowCancelConfirm(true)}
-                className="flex-1 py-2.5 border border-red-300 text-red-500 text-xs font-semibold rounded-xl hover:bg-red-50 active:scale-95 transition-all cursor-pointer"
-              >
-                Batalkan
-              </button>
-              <button
-                onClick={() => router.push(`/riwayat/${order.id}/ubah-jadwal`)}
-                className={`flex-1 py-2.5 text-xs font-semibold rounded-xl active:scale-95 transition-all cursor-pointer ${
-                  isWaitingPayment
-                    ? "border border-[#086358] text-[#086358] hover:bg-teal-50"
-                    : "bg-[#086358] text-white hover:bg-[#06524a]"
-                }`}
-              >
-                Ubah Jadwal
-              </button>
-            </div>
           </div>
         ) : null}
 
